@@ -70,7 +70,7 @@
   function defaults() {
     return {
       prog: {}, stars: [], history: [], exam: null, lastResult: null,
-      settings: { shuffleQ: false, shuffleA: true, filter: 'all', topic: 'all', lastId: null,
+      settings: { shuffleQ: false, shuffleA: true, filter: 'all', topic: 'p1', lastId: null,
         exam: { scope: 'all', count: 80, time: 90, shuffleA: true } }
     };
   }
@@ -191,6 +191,35 @@
       (q.scenario ? '<span class="badge sc">Tình huống</span>' : '') +
       (q.type === 'multi' ? '<span class="badge">Chọn nhiều</span>' : '');
   }
+  // Chia luyện tập thành 6 phần theo thứ tự câu 1–320: 5 phần × 50 câu, phần cuối là phần còn lại (70 câu) để ôn tập
+  var PARTS = (function () {
+    var out = [], size = 50, n = 6;
+    for (var i = 0; i < n; i++) {
+      var from = i * size, to = i === n - 1 ? QS.length : Math.min(QS.length, from + size);
+      if (from >= to) break;
+      out.push({ key: 'p' + (i + 1), name: 'Phần ' + (i + 1), from: from, to: to,
+        ids: QS.slice(from, to).map(function (q) { return q.id; }) });
+    }
+    return out;
+  })();
+  var PART_OF = {};
+  PARTS.forEach(function (pt) { pt.ids.forEach(function (id) { PART_OF[id] = pt.key; }); });
+  function inScope(q, sc) {
+    if (!sc || sc === 'all') return true;
+    if (/^p\d+$/.test(sc)) return PART_OF[q.id] === sc;
+    return q.topic === sc;
+  }
+  function partLabel(pt) {
+    var d = pt.ids.filter(function (id) { return S.prog[id]; }).length;
+    return pt.name + ' · câu ' + (pt.from + 1) + '–' + pt.to + (pt.key === PARTS[PARTS.length - 1].key ? ' (ôn tập)' : '') +
+      ' · đã làm ' + d + '/' + pt.ids.length;
+  }
+  function scopeOptions(sel) { // luyện tập: theo phần (chính) hoặc theo chủ đề
+    return '<option value="all"' + (sel === 'all' ? ' selected' : '') + '>Tất cả ' + N + ' câu</option>' +
+      '<optgroup label="Theo phần">' + PARTS.map(function (pt) {
+        return '<option value="' + pt.key + '"' + (sel === pt.key ? ' selected' : '') + '>' + esc(partLabel(pt)) + '</option>';
+      }).join('') + '</optgroup><optgroup label="Theo chủ đề">' + topicOptions(sel, false) + '</optgroup>';
+  }
   function topicOptions(sel, withAll) {
     var h = withAll ? '<option value="all"' + (sel === 'all' ? ' selected' : '') + '>Tất cả chủ đề</option>' : '';
     Object.keys(TOPICS).forEach(function (k) {
@@ -238,7 +267,7 @@
     else {
       if (st.filter === 'custom') st.filter = 'all';
       ids = QS.filter(function (q) {
-        return (st.topic === 'all' || q.topic === st.topic) && passFilter(q.id, st.filter);
+        return inScope(q, st.topic) && passFilter(q.id, st.filter);
       }).map(function (q) { return q.id; });
     }
     if (st.shuffleQ) shuffle(ids);
@@ -265,7 +294,7 @@
         .concat(P.custom ? [['custom', 'Câu sai của đề vừa thi']] : [])
         .map(function (o) { return '<option value="' + o[0] + '"' + (f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
       '</select>' +
-      '<label class="sr" for="p-topic">Chủ đề</label><select id="p-topic"' + (f === 'custom' ? ' disabled' : '') + '>' + topicOptions(st.topic, true) + '</select>' +
+      '<label class="sr" for="p-topic">Phần / chủ đề</label><select id="p-topic"' + (f === 'custom' ? ' disabled' : '') + '>' + scopeOptions(st.topic) + '</select>' +
       '</div><div class="row">' +
       '<label class="sw"><input type="checkbox" id="p-sq"' + (st.shuffleQ ? ' checked' : '') + '> Đảo thứ tự câu</label>' +
       '<label class="sw"><input type="checkbox" id="p-sa"' + (st.shuffleA ? ' checked' : '') + '> Đảo đáp án</label>' +
@@ -663,6 +692,11 @@
             (S.prog[q.id] ? (S.prog[q.id].ok ? ', đúng' : ', sai') : ', chưa làm') + (isStar(q.id) ? ', đã đánh dấu' : '') + '">' + (i + 1) + '</button>';
         }).join('') + '</div>';
     }).join('');
+    var partRows = PARTS.map(function (pt) {
+      var d = pt.ids.filter(function (id) { return S.prog[id]; }).length, c = pt.ids.filter(function (id) { return S.prog[id] && S.prog[id].ok; }).length;
+      return '<tr><td><a href="#luyen-tap" data-part="' + pt.key + '">' + esc(pt.name) + '</a></td><td>' + (pt.from + 1) + '–' + pt.to +
+        '</td><td>' + d + '/' + pt.ids.length + '</td><td>' + c + '</td></tr>';
+    }).join('');
     view.innerHTML =
       '<div class="card"><h2>Tiến độ</h2><div class="stats">' +
       '<div class="stat"><b>' + done.length + '/' + N + '</b>câu đã làm</div>' +
@@ -670,6 +704,8 @@
       '<div class="stat"><b>' + (done.length - ok) + '</b>câu đang sai</div>' +
       '<div class="stat"><b>' + S.stars.length + '</b>câu đánh dấu</div></div>' +
       '<div class="bar" style="margin-top:12px"><div style="width:' + pct(done.length, N) + '%"></div></div></div>' +
+      '<div class="card"><h2>Theo phần luyện tập</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Phần</th><th>Câu</th><th>Đã làm</th><th>Đúng</th></tr></thead><tbody>' +
+      partRows + '</tbody></table></div></div>' +
       '<div class="card"><h2>Bản đồ câu hỏi</h2><p class="muted">Chạm vào một chấm để mở câu đó ở chế độ luyện tập.</p>' + legendHTML() + groups + '</div>' +
       '<div class="card"><h2>Lịch sử thi thử</h2>' + (S.history.length
         ? '<div class="tblwrap"><table class="tbl"><thead><tr><th>Ngày</th><th>Phạm vi</th><th>Đúng</th><th>Điểm</th><th>Thời gian</th></tr></thead><tbody>' +
@@ -682,6 +718,12 @@
       '<button type="button" class="btn danger" id="g-reset">Xoá toàn bộ tiến độ</button></div>';
     view.querySelectorAll('.dot[data-j]').forEach(function (b) {
       b.addEventListener('click', function () { pendingJump = +b.getAttribute('data-j'); location.hash = '#luyen-tap'; });
+    });
+    view.querySelectorAll('a[data-part]').forEach(function (a) {
+      a.addEventListener('click', function () {
+        S.settings.topic = a.getAttribute('data-part'); S.settings.filter = 'all'; S.settings.lastId = null;
+        P.custom = null; P.dirty = true; save();
+      });
     });
     $('#g-reset').addEventListener('click', function () {
       confirmBox('Xoá toàn bộ tiến độ?', 'Mọi câu đã làm, câu đánh dấu và lịch sử thi sẽ bị xoá. Không thể hoàn tác.', 'Xoá', 'Huỷ').then(function (y) {
