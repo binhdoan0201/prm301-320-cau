@@ -1,5 +1,5 @@
 /* Service worker: ưu tiên mạng (luôn lấy bản mới khi có mạng), mất mạng thì dùng bản đã lưu. */
-var CACHE = 'quiz-prm301-v2';
+var CACHE = 'quiz-prm301-v3';
 var FILES = [
   './', 'index.html', 'app.js', 'questions.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'

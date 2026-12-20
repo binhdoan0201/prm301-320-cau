@@ -176,20 +176,19 @@
       return LET[perm.indexOf(a)] + (sh ? ' (gốc ' + LET[a] + ')' : '');
     }).join(', ');
     var h = '<div class="fb" role="status"><div class="verdict ' + (ok ? 'ok' : 'bad') + '">' +
-      (ok ? '✔ Chính xác!' : (chosen && chosen.length ? '✘ Chưa đúng' : '✘ Chưa trả lời')) + '</div>' +
-      '<p><span class="lbl">Đáp án đúng:</span> ' + right + '</p>';
-    if (sh) h += '<p class="muted">Lời giải ghi chữ cái theo thứ tự gốc (xem nhãn “gốc” ở mỗi phương án).</p>';
-    if (q.exp) h += '<p><span class="lbl">Giải thích:</span> ' + fmt(q.exp) + '</p>';
-    if (q.wrong) h += '<p><span class="lbl">Loại trừ:</span> ' + fmt(q.wrong) + '</p>';
-    if (q.tip) h += '<p><span class="lbl">Mẹo nhớ:</span> ' + fmt(q.tip) + '</p>';
-    if (q.ref) h += '<p class="muted"><span class="lbl">Nguồn:</span> ' + esc(q.ref) + ' · Mã ' + esc(q.key || q.id) + '</p>';
+      (ok ? 'Chính xác' : (chosen && chosen.length ? 'Chưa đúng' : 'Chưa trả lời')) + ' – đáp án là ' + right + '</div>';
+    if (q.exp) h += '<p>' + fmt(q.exp) + '</p>';
+    if (q.wrong) h += '<p><b>Loại trừ:</b> ' + fmt(q.wrong) + '</p>';
+    if (q.tip) h += '<p class="tip">Mẹo: ' + fmt(q.tip) + '</p>';
+    if (sh) h += '<p class="note">Lời giải ghi chữ cái theo thứ tự gốc (xem nhãn “gốc” ở mỗi phương án).</p>';
+    if (q.ref) h += '<p class="sref">Xem ' + esc(q.ref) + ' · Mã ' + esc(q.key || q.id) + '</p>';
     return h + '</div>';
   }
   function metaHTML(q, label) {
-    return '<span class="badge">' + esc(label) + '</span><span class="badge">' + esc(topicName(q.topic)) + '</span>' +
-      (q.level ? '<span class="badge lvl-' + esc(q.level) + '">' + esc(q.level) + '</span>' : '') +
-      (q.scenario ? '<span class="badge sc">Tình huống</span>' : '') +
-      (q.type === 'multi' ? '<span class="badge">Chọn nhiều</span>' : '');
+    return '<span class="qnum">' + esc(label) + '</span><span class="tag">' + esc(topicName(q.topic)) + '</span>' +
+      (q.level ? '<span class="tag">' + esc(q.level) + '</span>' : '') +
+      (q.scenario ? '<span class="tag sc">Tình huống</span>' : '') +
+      (q.type === 'multi' ? '<span class="tag">Chọn nhiều</span>' : '');
   }
   // Chia luyện tập thành 6 phần theo thứ tự câu 1–320: 5 phần × 50 câu, phần cuối là phần còn lại (70 câu) để ôn tập
   var PARTS = (function () {
@@ -278,6 +277,16 @@
   }
 
   var pendingJump = null; // câu cần mở khi chạm chấm ở tab Tiến độ
+  function partCards(sel) {
+    var cards = [{ key: 'all', name: 'Cả bộ', from: 0, to: N, ids: QS.map(function (q) { return q.id; }) }].concat(PARTS);
+    return '<div class="parts" role="group" aria-label="Chọn phần luyện tập">' + cards.map(function (pt) {
+      var c = pt.ids.filter(function (id) { return S.prog[id] && S.prog[id].ok; }).length;
+      var last = pt.key === PARTS[PARTS.length - 1].key;
+      return '<button type="button" class="part' + (sel === pt.key ? ' on' : '') + '" data-scope="' + pt.key + '" aria-pressed="' + (sel === pt.key) + '"' +
+        (last ? ' title="Phần ôn tập"' : '') + '><b>' + esc(pt.name) + '</b><small>Câu ' + (pt.from + 1) + '–' + pt.to + '</small><small>' +
+        c + '/' + pt.ids.length + ' đúng</small></button>';
+    }).join('') + '</div>';
+  }
   function renderPractice(jumpId) {
     var st = S.settings;
     if (jumpId != null && BYID.has(jumpId)) {
@@ -286,41 +295,46 @@
       P.i = P.list.indexOf(jumpId);
     } else if (P.dirty) buildList();
 
-    var f = st.filter;
+    var f = st.filter, isTopic = !!TOPICS[st.topic];
     view.innerHTML =
-      '<div class="card"><div class="row">' +
+      '<div class="layout"><aside aria-label="Bảng câu">' +
+      '<div class="panel"><h3>Bảng câu <small id="p-count"></small></h3><div class="dots" id="p-dots"></div>' + legendHTML() + '</div>' +
+      '<div class="panel"><h3>Tiến độ phạm vi này</h3><div class="stats" id="p-stats"></div></div></aside>' +
+      '<section>' + (f === 'custom' ? '' : partCards(isTopic ? '' : st.topic)) +
+      '<div class="bar">' +
       '<label class="sr" for="p-filter">Lọc câu</label><select id="p-filter">' +
-      [['all', 'Tất cả câu'], ['wrong', 'Câu làm sai'], ['star', 'Câu đã đánh dấu ★'], ['new', 'Câu chưa làm']]
+      [['all', 'Tất cả câu'], ['wrong', 'Câu làm sai'], ['star', 'Câu đã đánh dấu'], ['new', 'Câu chưa làm']]
         .concat(P.custom ? [['custom', 'Câu sai của đề vừa thi']] : [])
         .map(function (o) { return '<option value="' + o[0] + '"' + (f === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
       '</select>' +
-      '<label class="sr" for="p-topic">Phần / chủ đề</label><select id="p-topic"' + (f === 'custom' ? ' disabled' : '') + '>' + scopeOptions(st.topic) + '</select>' +
-      '</div><div class="row">' +
-      '<label class="sw"><input type="checkbox" id="p-sq"' + (st.shuffleQ ? ' checked' : '') + '> Đảo thứ tự câu</label>' +
-      '<label class="sw"><input type="checkbox" id="p-sa"' + (st.shuffleA ? ' checked' : '') + '> Đảo đáp án</label>' +
-      '</div></div>' +
-      '<div class="layout"><aside class="card" aria-label="Danh sách câu"><h2>Danh sách câu <small class="muted" id="p-count"></small></h2>' +
-      legendHTML() + '<div class="dots" id="p-dots"></div></aside>' +
-      '<section><div class="card" id="p-card"></div>' +
-      '<details class="card mobile-only"><summary class="btn" style="display:flex;align-items:center">Danh sách câu</summary>' +
-      legendHTML() + '<div class="dots" id="p-dots-m"></div></details></section></div>';
+      '<label class="sr" for="p-topic">Chủ đề</label><select id="p-topic"' + (f === 'custom' ? ' disabled' : '') + '>' +
+      '<option value="all"' + (isTopic ? '' : ' selected') + '>Mọi chủ đề</option>' + topicOptions(st.topic, false) + '</select>' +
+      '<button type="button" class="chip" id="p-sq" aria-pressed="' + !!st.shuffleQ + '">' + (st.shuffleQ ? '✓ ' : '') + 'Đảo thứ tự câu</button>' +
+      '<button type="button" class="chip" id="p-sa" aria-pressed="' + !!st.shuffleA + '">' + (st.shuffleA ? '✓ ' : '') + 'Đảo đáp án</button>' +
+      '</div><div class="card" id="p-card"></div></section></div>';
 
+    view.querySelectorAll('.part[data-scope]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        st.topic = b.getAttribute('data-scope'); st.lastId = null; P.dirty = true; save(); renderPractice();
+      });
+    });
     $('#p-filter').addEventListener('change', function (e) {
       st.filter = e.target.value; if (st.filter !== 'custom') P.custom = null;
       P.dirty = true; save(); renderPractice();
     });
     $('#p-topic').addEventListener('change', function (e) { st.topic = e.target.value; P.dirty = true; save(); renderPractice(); });
-    $('#p-sq').addEventListener('change', function (e) {
-      st.shuffleQ = e.target.checked; save();
+    $('#p-sq').addEventListener('click', function () {
+      st.shuffleQ = !st.shuffleQ; save(); setChip(this, st.shuffleQ, 'Đảo thứ tự câu');
       var cur = P.list[P.i]; buildList(); P.i = Math.max(0, P.list.indexOf(cur)); drawPractice();
     });
-    $('#p-sa').addEventListener('change', function (e) {
-      st.shuffleA = e.target.checked; save(); P.perm = {}; drawPractice();
+    $('#p-sa').addEventListener('click', function () {
+      st.shuffleA = !st.shuffleA; save(); setChip(this, st.shuffleA, 'Đảo đáp án'); P.perm = {}; drawPractice();
     });
     view.addEventListener('click', onPracticeDot);
     keyHandler = practiceKey;
     drawPractice();
   }
+  function setChip(b, on, text) { b.setAttribute('aria-pressed', String(on)); b.textContent = (on ? '✓ ' : '') + text; }
   function onPracticeDot(e) {
     var b = e.target.closest && e.target.closest('.dot[data-i]');
     if (!b) return;
@@ -331,33 +345,40 @@
       return '<button type="button" class="dot' + dotStatus(id) + (i === P.i ? ' cur' : '') + '" data-i="' + i +
         '" aria-label="Câu ' + (i + 1) + '"' + (i === P.i ? ' aria-current="true"' : '') + '>' + (i + 1) + '</button>';
     }).join('');
-    ['#p-dots', '#p-dots-m'].forEach(function (s) { var el = $(s); if (el) el.innerHTML = h; });
-    var c = $('#p-count'); if (c) c.textContent = '(' + P.list.length + ')';
+    var el = $('#p-dots'); if (el) el.innerHTML = h;
+    var c = $('#p-count'); if (c) c.textContent = P.list.length + ' câu · chạm để mở';
+    var stt = $('#p-stats');
+    if (stt) {
+      var d = 0, ok = 0, st = 0;
+      P.list.forEach(function (id) { if (S.prog[id]) { d++; if (S.prog[id].ok) ok++; } if (isStar(id)) st++; });
+      stt.innerHTML = '<div class="stat"><b>' + d + '/' + P.list.length + '</b>đã làm</div>' +
+        '<div class="stat"><b>' + pct(ok, d) + '%</b>đúng ở lần gần nhất</div>' +
+        '<div class="stat"><b>' + (d - ok) + '</b>câu đang sai</div><div class="stat"><b>' + st + '</b>câu đánh dấu</div>';
+    }
   }
   function drawPractice(scrollTop) {
     var card = $('#p-card');
     if (!card) return;
     drawDots();
     if (!P.list.length) {
-      card.innerHTML = '<h2>Không có câu nào</h2><p class="muted">Bộ lọc hiện tại chưa có câu. Hãy chọn “Tất cả câu” hoặc chủ đề khác.</p>';
+      card.innerHTML = '<h2>Không có câu nào</h2><p class="muted">Bộ lọc hiện tại chưa có câu. Hãy chọn “Tất cả câu”, phần khác hoặc chủ đề khác.</p>';
       return;
     }
     if (P.i >= P.list.length) P.i = P.list.length - 1;
     var id = P.list[P.i], q = BYID.get(id), perm = permFor(q, P.perm, S.settings.shuffleA);
-    var done = P.done[id], pend = P.sel[id] || [];
+    var done = P.done[id], pend = P.sel[id] || [], star = isStar(id);
     S.settings.lastId = id; save();
     card.innerHTML =
-      '<div class="qhead"><div class="qmeta">' + metaHTML(q, 'Câu ' + (P.i + 1) + '/' + P.list.length) + '</div>' +
-      '<button type="button" class="star" id="p-star" aria-pressed="' + isStar(id) +
-      '" aria-label="Đánh dấu câu này" title="Đánh dấu">★</button></div>' +
+      '<div class="qmeta">' + metaHTML(q, 'Câu ' + (P.i + 1)) + '<span class="qkey">' + esc(q.key || '') + '</span>' +
+      '<button type="button" class="mkbtn" id="p-star" aria-pressed="' + star + '">' + (star ? '★ Đã đánh dấu' : '☆ Đánh dấu') + '</button></div>' +
       '<div class="qtext">' + fmt(q.q) + '</div>' +
       optsHTML(q, perm, { chosen: done || pend, reveal: !!done, disabled: !!done }) +
       (q.type === 'multi' && !done ? '<div class="row" style="margin-top:12px"><button type="button" class="btn pri" id="p-check"' +
         (pend.length ? '' : ' disabled') + '>Kiểm tra</button></div>' : '') +
       (done ? feedbackHTML(q, perm, done) : '') +
-      '<div class="navrow"><button type="button" class="btn" id="p-prev"' + (P.i ? '' : ' disabled') + '>← Câu trước</button>' +
-      '<span class="muted">' + esc(q.key || '') + '</span>' +
-      '<button type="button" class="btn pri" id="p-next"' + (P.i < P.list.length - 1 ? '' : ' disabled') + '>Câu sau →</button></div>' +
+      '<div class="navrow"><button type="button" class="btn" id="p-prev"' + (P.i ? '' : ' disabled') + '>‹ Trước</button>' +
+      '<span class="pos">' + (P.i + 1) + ' / ' + P.list.length + '</span><span class="grow"></span>' +
+      '<button type="button" class="btn pri" id="p-next"' + (P.i < P.list.length - 1 ? '' : ' disabled') + '>Câu tiếp ›</button></div>' +
       '<p class="kbd">Phím tắt: A–D hoặc 1–4 để chọn · ← → để chuyển câu.</p>';
 
     card.querySelectorAll('.opt').forEach(function (b) {
@@ -433,20 +454,21 @@
     view.innerHTML =
       (r ? '<div class="card"><div class="row"><div><b>Lần thi gần nhất:</b> ' + num(r.score) + '/10 · ' + r.correct + '/' + r.total +
         ' câu đúng</div><span class="spacer"></span><button type="button" class="btn" id="x-last">Xem lại kết quả</button></div></div>' : '') +
-      '<div class="card"><h2>Thi thử</h2>' +
+      '<div class="card setup"><div><h2>Tạo đề thi thử</h2><p class="muted" style="margin:0">Câu hỏi được rút ngẫu nhiên. ' +
+      'Đáp án và giải thích hiện sau khi nộp bài. Đề thi thật gồm 80 câu.</p></div>' +
       '<div class="field"><span>Phạm vi</span><label class="sr" for="x-scope">Phạm vi</label><select id="x-scope">' +
       '<option value="all"' + (ex.scope === 'all' ? ' selected' : '') + '>Toàn bộ ' + N + ' câu</option>' + topicOptions(ex.scope, false) + '</select></div>' +
-      '<div class="field"><span>Số câu</span>' + chipGroup('x-count', [[20, '20'], [40, '40'], [60, '60'], [80, '80 – như đề thật'], [0, 'Tất cả']], ex.count) +
+      '<div class="field"><span>Số câu</span>' + chipGroup('x-count', [[20, '20 câu'], [40, '40 câu'], [60, '60 câu'], [80, '80 câu · như đề thật'], [0, 'Tất cả']], ex.count) +
       '<small class="muted" id="x-note"></small></div>' +
       '<div class="field"><span>Thời gian</span>' + chipGroup('x-time', [[15, '15 phút'], [30, '30 phút'], [45, '45 phút'], [60, '60 phút'], [90, '90 phút'], [0, 'Không giới hạn']], ex.time) + '</div>' +
-      '<label class="sw"><input type="checkbox" id="x-sa"' + (ex.shuffleA ? ' checked' : '') + '> Đảo đáp án</label>' +
-      '<p class="muted">Câu hỏi được chọn ngẫu nhiên trong phạm vi. Đề thi thật gồm 80 câu.</p>' +
-      '<button type="button" class="btn pri" id="x-start" style="width:100%">Bắt đầu làm bài</button></div>';
+      '<label class="check"><input type="checkbox" id="x-sa"' + (ex.shuffleA ? ' checked' : '') + '> Đảo thứ tự đáp án A–D</label>' +
+      '<div><button type="button" class="btn pri" id="x-start">Bắt đầu</button></div></div>';
 
     function pool() { var sc = $('#x-scope').value; return QS.filter(function (q) { return sc === 'all' || q.topic === sc; }); }
     function note() {
       var n = pool().length, c = +view.querySelector('input[name="x-count"]:checked').value;
       $('#x-note').textContent = c && c > n ? 'Phạm vi này chỉ có ' + n + ' câu – đề sẽ gồm ' + n + ' câu.' : '';
+      $('#x-start').textContent = 'Bắt đầu – ' + (c ? Math.min(c, n) : n) + ' câu';
     }
     ['x-count', 'x-time'].forEach(function (n) { // giá trị đã lưu không còn trong danh sách → chọn mục đầu
       if (!view.querySelector('input[name="' + n + '"]:checked')) view.querySelector('input[name="' + n + '"]').checked = true;
@@ -471,17 +493,14 @@
   }
 
   function drawExam() {
-    var E = S.exam;
     view.innerHTML =
-      '<div class="exambar"><div class="row"><span class="timer" id="x-timer" aria-live="off"></span>' +
-      '<span class="muted" id="x-done"></span><span class="spacer"></span>' +
-      '<button type="button" class="btn pri" id="x-submit">Nộp bài</button></div>' +
-      '<div class="bar" aria-hidden="true"><div id="x-bar"></div></div></div>' +
-      '<div class="layout"><aside class="card" aria-label="Bảng câu hỏi"><h2>Bảng câu</h2><div class="dots" id="x-dots"></div>' +
-      '<p class="muted" style="margin-top:10px"><button type="button" class="btn danger" id="x-quit">Huỷ bài thi</button></p></aside>' +
-      '<section><div class="card" id="x-card"></div>' +
-      '<details class="card mobile-only"><summary class="btn" style="display:flex;align-items:center">Bảng câu (nhảy đến câu)</summary>' +
-      '<div class="dots" id="x-dots-m" style="margin-top:10px"></div></details></section></div>';
+      '<div class="exambar"><span class="timer" id="x-timer" aria-live="off"></span>' +
+      '<div class="bar" aria-hidden="true"><div id="x-bar"></div></div><span class="pos" id="x-done"></span>' +
+      '<button type="button" class="btn dark" id="x-submit">Nộp bài</button></div>' +
+      '<div class="layout"><aside aria-label="Bảng câu hỏi"><div class="panel"><h3>Bảng câu <small>chạm để chuyển</small></h3>' +
+      '<div class="dots" id="x-dots"></div><div class="legend"><span><i style="background:var(--ink);border-color:var(--ink)"></i>Đã làm</span><span><i></i>Chưa làm</span></div>' +
+      '<button type="button" class="link" id="x-quit">Huỷ bài thi</button></div></aside>' +
+      '<section><div class="card" id="x-card"></div></section></div>';
     $('#x-submit').addEventListener('click', function () { submitExam(false); });
     $('#x-quit').addEventListener('click', function () {
       confirmBox('Huỷ bài thi?', 'Bài đang làm sẽ bị bỏ, không tính điểm.', 'Huỷ bài', 'Làm tiếp').then(function (y) {
@@ -515,19 +534,19 @@
     var n = E.ids.length, answered = Object.keys(E.ans).filter(function (k) { return E.ans[k] && E.ans[k].length; }).length;
     $('#x-done').textContent = 'Đã làm ' + answered + '/' + n;
     $('#x-bar').style.width = pct(answered, n) + '%';
-    var dots = E.ids.map(function (id, i) {
+    $('#x-dots').innerHTML = E.ids.map(function (id, i) {
       var a = E.ans[id] && E.ans[id].length;
       return '<button type="button" class="dot' + (a ? ' ans' : '') + (i === E.cur ? ' cur' : '') + '" data-x="' + i +
         '" aria-label="Câu ' + (i + 1) + (a ? ', đã làm' : ', chưa làm') + '">' + (i + 1) + '</button>';
     }).join('');
-    $('#x-dots').innerHTML = dots; $('#x-dots-m').innerHTML = dots;
     var id = E.ids[E.cur], q = BYID.get(id), perm = E.perms[id];
     card.innerHTML =
-      '<div class="qmeta">' + metaHTML(q, 'Câu ' + (E.cur + 1) + '/' + n) + '</div>' +
+      '<div class="qmeta">' + metaHTML(q, 'Câu ' + (E.cur + 1)) + '</div>' +
       '<div class="qtext">' + fmt(q.q) + '</div>' +
       optsHTML(q, perm, { chosen: E.ans[id] || [], reveal: false }) +
-      '<div class="navrow"><button type="button" class="btn" id="x-prev"' + (E.cur ? '' : ' disabled') + '>← Câu trước</button><span></span>' +
-      (E.cur < n - 1 ? '<button type="button" class="btn pri" id="x-next">Câu sau →</button>'
+      '<div class="navrow"><button type="button" class="btn" id="x-prev"' + (E.cur ? '' : ' disabled') + '>‹ Trước</button>' +
+      '<span class="pos">' + (E.cur + 1) + ' / ' + n + '</span><span class="grow"></span>' +
+      (E.cur < n - 1 ? '<button type="button" class="btn pri" id="x-next">Câu tiếp ›</button>'
         : '<button type="button" class="btn pri" id="x-end">Nộp bài</button>') + '</div>';
     card.querySelectorAll('.opt').forEach(function (b) {
       b.addEventListener('click', function () { examPick(+b.getAttribute('data-o')); });
@@ -594,21 +613,21 @@
     var r = S.lastResult, wrong = r.items.filter(function (it) { return !it.ok; }).length;
     view.innerHTML =
       '<div class="card"><h2>Kết quả' + (r.auto ? ' (nộp tự động khi hết giờ)' : '') + '</h2>' +
-      '<div class="row"><div class="score">' + num(r.score) + '<small class="muted" style="font-size:20px">/10</small></div></div>' +
-      '<div class="stats" style="margin-top:10px">' +
+      '<div class="score"><div class="big">' + num(r.score) + '<small>/10</small></div><div class="stats">' +
       '<div class="stat"><b>' + r.correct + '/' + r.total + '</b>câu đúng</div>' +
       '<div class="stat"><b>' + wrong + '</b>câu sai/bỏ trống</div>' +
       '<div class="stat"><b>' + clock(r.secs) + '</b>thời gian làm</div>' +
-      '<div class="stat"><b>' + esc(scopeName(r.scope)) + '</b>phạm vi</div></div>' +
-      '<h3>Theo chủ đề</h3><div class="tblwrap"><table class="tbl"><thead><tr><th>Chủ đề</th><th>Đúng</th><th>%</th></tr></thead><tbody>' +
+      '<div class="stat"><b>' + esc(scopeName(r.scope)) + '</b>phạm vi</div></div></div>' +
+      '<h3>Theo chủ đề</h3><div class="tbars">' +
       Object.keys(r.byTopic).map(function (k) {
         var t = r.byTopic[k];
-        return '<tr><td>' + esc(topicName(k)) + '</td><td>' + t.c + '/' + t.n + '</td><td>' + pct(t.c, t.n) + '%</td></tr>';
-      }).join('') + '</tbody></table></div>' +
-      '<div class="row" style="margin-top:14px">' +
+        return '<div class="tb"><span>' + esc(topicName(k)) + '</span><div class="tr"><span style="width:' + pct(t.c, t.n) + '%"></span></div><b>' +
+          t.c + '/' + t.n + '</b></div>';
+      }).join('') + '</div>' +
+      '<div class="row">' +
       '<button type="button" class="btn" id="r-wrong"' + (wrong ? '' : ' disabled') + '>Xem câu sai (' + wrong + ')</button>' +
       '<button type="button" class="btn" id="r-all">Xem tất cả</button>' +
-      '<button type="button" class="btn" id="r-redo"' + (wrong ? '' : ' disabled') + '>Luyện lại câu sai</button>' +
+      '<button type="button" class="btn dark" id="r-redo"' + (wrong ? '' : ' disabled') + '>Luyện lại câu sai</button>' +
       '<button type="button" class="btn pri" id="r-new">Làm đề mới</button></div></div>';
     $('#r-wrong').addEventListener('click', function () { examView = { mode: 'review', wrongOnly: true }; renderExam(); window.scrollTo(0, 0); });
     $('#r-all').addEventListener('click', function () { examView = { mode: 'review', wrongOnly: false }; renderExam(); window.scrollTo(0, 0); });
@@ -643,10 +662,11 @@
   var SQ = { text: '', topic: 'all' };
   function renderSearch() {
     view.innerHTML =
-      '<div class="card"><h2>Tra cứu</h2><div class="row">' +
-      '<label class="sr" for="s-q">Từ khoá</label><input type="search" id="s-q" placeholder="Gõ từ khoá, không cần dấu (vd: duong gang)" style="flex:1 1 220px" autocomplete="off" value="' + esc(SQ.text) + '">' +
+      '<div class="card"><h2>Tra cứu</h2><p class="muted" style="margin:0 0 12px">Tìm theo từ khoá trong câu hỏi, phương án và lời giải – gõ không dấu cũng được.</p>' +
+      '<div class="bar" style="margin:0">' +
+      '<label class="sr" for="s-q">Từ khoá</label><input type="search" id="s-q" placeholder="vd: duong gang, EVM, sprint" style="flex:2 1 220px" autocomplete="off" value="' + esc(SQ.text) + '">' +
       '<label class="sr" for="s-t">Chủ đề</label><select id="s-t">' + topicOptions(SQ.topic, true) + '</select></div>' +
-      '<p class="muted" id="s-info" aria-live="polite"></p></div><div id="s-res"></div>';
+      '<p class="muted" id="s-info" aria-live="polite" style="margin:10px 0 0"></p></div><div id="s-res"></div>';
     var t = 0;
     $('#s-q').addEventListener('input', function (e) { SQ.text = e.target.value; clearTimeout(t); t = setTimeout(drawSearch, 150); });
     $('#s-t').addEventListener('change', function (e) { SQ.topic = e.target.value; drawSearch(); });
@@ -671,7 +691,7 @@
         '<div class="qtext" style="font-size:17px">' + fmt(q.q) + '</div>' +
         '<p class="ansline">Đáp án: ' + right + '</p>' +
         (q.exp ? '<p>' + fmt(q.exp) + '</p>' : '') +
-        '<details class="res"><summary class="btn" style="display:inline-flex;align-items:center">Xem các phương án & mẹo</summary><ol type="A">' +
+        '<details class="res"><summary>▸ Xem các phương án & mẹo</summary><ol type="A">' +
         q.opts.map(function (o, i) { return '<li' + (q.ans.indexOf(i) >= 0 ? ' class="ansline"' : '') + '>' + fmt(o) + '</li>'; }).join('') + '</ol>' +
         (q.wrong ? '<p><b>Loại trừ:</b> ' + fmt(q.wrong) + '</p>' : '') +
         (q.tip ? '<p><b>Mẹo nhớ:</b> ' + fmt(q.tip) + '</p>' : '') +
@@ -698,15 +718,15 @@
         '</td><td>' + d + '/' + pt.ids.length + '</td><td>' + c + '</td></tr>';
     }).join('');
     view.innerHTML =
-      '<div class="card"><h2>Tiến độ</h2><div class="stats">' +
+      '<div class="card"><h2>Tiến độ</h2><div class="stats stats4">' +
       '<div class="stat"><b>' + done.length + '/' + N + '</b>câu đã làm</div>' +
       '<div class="stat"><b>' + pct(ok, done.length) + '%</b>tỉ lệ đúng</div>' +
       '<div class="stat"><b>' + (done.length - ok) + '</b>câu đang sai</div>' +
       '<div class="stat"><b>' + S.stars.length + '</b>câu đánh dấu</div></div>' +
-      '<div class="bar" style="margin-top:12px"><div style="width:' + pct(done.length, N) + '%"></div></div></div>' +
+      '<div class="pbar"><div style="width:' + pct(done.length, N) + '%"></div></div></div>' +
       '<div class="card"><h2>Theo phần luyện tập</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Phần</th><th>Câu</th><th>Đã làm</th><th>Đúng</th></tr></thead><tbody>' +
       partRows + '</tbody></table></div></div>' +
-      '<div class="card"><h2>Bản đồ câu hỏi</h2><p class="muted">Chạm vào một chấm để mở câu đó ở chế độ luyện tập.</p>' + legendHTML() + groups + '</div>' +
+      '<div class="card"><h2>Bản đồ câu hỏi</h2><p class="muted" style="margin:0">Chạm vào một ô để mở câu đó ở chế độ luyện tập.</p>' + legendHTML() + groups + '</div>' +
       '<div class="card"><h2>Lịch sử thi thử</h2>' + (S.history.length
         ? '<div class="tblwrap"><table class="tbl"><thead><tr><th>Ngày</th><th>Phạm vi</th><th>Đúng</th><th>Điểm</th><th>Thời gian</th></tr></thead><tbody>' +
           S.history.map(function (h) {
@@ -714,7 +734,7 @@
               '</td><td><b>' + num(h.score) + '</b></td><td>' + clock(h.secs) + '</td></tr>';
           }).join('') + '</tbody></table></div>'
         : '<p class="muted">Chưa có lần thi nào.</p>') + '</div>' +
-      '<div class="card"><h2>Dữ liệu</h2><p class="muted">Tiến độ chỉ lưu trên trình duyệt của máy này.</p>' +
+      '<div class="card"><h2>Dữ liệu</h2><p class="muted" style="margin:0 0 12px">Tiến độ chỉ lưu trên trình duyệt của máy này.</p>' +
       '<button type="button" class="btn danger" id="g-reset">Xoá toàn bộ tiến độ</button></div>';
     view.querySelectorAll('.dot[data-j]').forEach(function (b) {
       b.addEventListener('click', function () { pendingJump = +b.getAttribute('data-j'); location.hash = '#luyen-tap'; });
